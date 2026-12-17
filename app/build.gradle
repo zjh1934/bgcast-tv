@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// CI 会传入 -PversionCode=<构建序号>，每次构建递增，保证可以直接覆盖安装
+def vCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+
+android {
+    namespace 'com.bgcast.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.bgcast.tv'      // 固定包名：永远不要改
+        minSdk 19                          // 兼容 Android 4.4 老电视/老盒子
+        targetSdk 28
+        versionCode vCode
+        versionName "1.0." + vCode
+    }
+
+    // 固定签名：包名 + 签名都不变，才能覆盖安装、不用卸载重装
+    signingConfigs {
+        shared {
+            storeFile file('../bgcast.keystore')
+            storePassword 'bgcast-2026'
+            keyAlias 'bgcast'
+            keyPassword 'bgcast-2026'
+            storeType 'pkcs12'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.shared
+        }
+        debug {
+            signingConfig signingConfigs.shared
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+        encoding 'UTF-8'
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

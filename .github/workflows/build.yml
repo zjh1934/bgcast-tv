@@ -1,0 +1,64 @@
+name: 构建电视端 APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Gradle 8.9
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip -O /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d "$HOME"
+          echo "$HOME/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: 准备 Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SM" ]; then
+            yes | "$SM" --licenses >/dev/null 2>&1 || true
+            "$SM" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+          fi
+
+      - name: 编译 Release APK
+        run: gradle --no-daemon --stacktrace -PversionCode=${{ github.run_number }} :app:assembleRelease
+
+      - name: 整理产物
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/bgcast-tv.apk
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bgcast-tv
+          path: dist/bgcast-tv.apk
+
+      - name: 发布到固定地址（Release 标签 latest）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag -y || true
+          gh release create latest dist/bgcast-tv.apk --target "$GITHUB_SHA" --latest \
+            --title "最新版（构建 #${{ github.run_number }}）" \
+            --notes "包名固定 com.bgcast.tv、签名固定，下载后直接覆盖安装即可升级，无需卸载。"
