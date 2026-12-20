@@ -42,6 +42,9 @@ final class ReceiverCore {
         void onTitle(String title);
 
         void onStop();
+
+        /** 镜像模式下，手机离开了所选应用（暂停）/ 回来了（继续）。 */
+        void onPaused(boolean paused);
     }
 
     private static ReceiverCore inst;
@@ -71,6 +74,7 @@ final class ReceiverCore {
     private volatile int lastH;
     private volatile byte[] lastConfig;
     private volatile String lastTitle;
+    private volatile boolean lastPaused;
     private long lastKeyReq;
 
     private ReceiverCore(Context app) {
@@ -147,6 +151,9 @@ final class ReceiverCore {
         if (t != null) {
             s.onTitle(t);
         }
+        if (lastPaused) {
+            s.onPaused(true);
+        }
         requestKeyframe();
     }
 
@@ -165,6 +172,19 @@ final class ReceiverCore {
         Proto.put32(b, 1, keycode);
         Proto.put32(b, 5, repeat);
         send(Proto.T_KEY, b);
+    }
+
+    /** 把手势（点击/上下左右滑/长按）发给手机去执行；u、v 为 0~1 的相对坐标。 */
+    void sendGesture(int kind, float u, float v) {
+        byte[] b = new byte[9];
+        b[0] = (byte) kind;
+        Proto.putF32(b, 1, u);
+        Proto.putF32(b, 5, v);
+        send(Proto.T_GESTURE, b);
+    }
+
+    void sendRotate() {
+        send(Proto.T_ROTATE, null);
     }
 
     void disconnectCurrent() {
@@ -303,6 +323,7 @@ final class ReceiverCore {
             lastH = 0;
             lastConfig = null;
             lastTitle = null;
+            lastPaused = false;
 
             Sink k = sink;
             if (k == null) {
@@ -349,6 +370,17 @@ final class ReceiverCore {
                             k.onTitle(lastTitle);
                         }
                         break;
+                    case Proto.T_PAUSE:
+                        if (m.length >= 1) {
+                            lastPaused = m[0] != 0;
+                            if (lastPaused) {
+                                pcm.clear();
+                            }
+                            if (k != null) {
+                                k.onPaused(lastPaused);
+                            }
+                        }
+                        break;
                     case Proto.T_STOP:
                         return;
                     default:
@@ -362,6 +394,7 @@ final class ReceiverCore {
                 c.close();
                 if (cur == c) {
                     cur = null;
+                    lastPaused = false;
                     pcm.stop();
                     Sink k = sink;
                     if (k != null) {

@@ -28,9 +28,21 @@ final class Proto {
     static final int T_AUDIO = 0x14;          // PCM 数据
     static final int T_TITLE = 0x15;          // UTF-8 应用名
     static final int T_STOP = 0x16;           // 投屏结束
+    static final int T_PAUSE = 0x17;          // 手机→电视： [1=暂停 0=继续]（镜像模式下手机离开了所选应用）
     static final int T_KEY = 0x20;            // 电视→手机： [动作:1][键码:4][重复:4]
     static final int T_NEED_KEYFRAME = 0x21;  // 电视→手机： 请求关键帧
+    static final int T_GESTURE = 0x22;        // 电视→手机： [种类:1][u:4 float][v:4 float]（0~1 相对坐标）
+    static final int T_ROTATE = 0x23;         // 电视→手机： 切换横/竖屏
     static final int T_PING = 0x30;
+
+    // T_GESTURE 的种类
+    static final int G_TAP = 1;
+    static final int G_SWIPE_UP = 2;          // 手指上滑 = 下一条 / 下一集
+    static final int G_SWIPE_DOWN = 3;
+    static final int G_SWIPE_LEFT = 4;
+    static final int G_SWIPE_RIGHT = 5;
+    static final int G_LONG_PRESS = 6;
+    static final int G_DOUBLE_TAP = 7;
 
     static final int MAX_MSG = 8 * 1024 * 1024;
 
@@ -68,6 +80,14 @@ final class Proto {
 
     static long i64(byte[] b, int o) {
         return ((long) i32(b, o) << 32) | (i32(b, o + 4) & 0xffffffffL);
+    }
+
+    static float f32(byte[] b, int o) {
+        return Float.intBitsToFloat(i32(b, o));
+    }
+
+    static void putF32(byte[] b, int o, float v) {
+        put32(b, o, Float.floatToIntBits(v));
     }
 
     static void put32(byte[] b, int o, int v) {

@@ -44,6 +44,10 @@ final class PcmPlayer implements Runnable {
         queue.offer(pcm);
     }
 
+    void clear() {
+        queue.clear();
+    }
+
     synchronized void stop() {
         running = false;
         Thread t = thread;
