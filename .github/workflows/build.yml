@@ -41,7 +41,9 @@ jobs:
           fi
 
       - name: 编译 Release APK
-        run: gradle --no-daemon --stacktrace -PversionCode=${{ github.run_number }} :app:assembleRelease
+        shell: bash
+        run: |
+          gradle --no-daemon --stacktrace -PversionCode=${{ github.run_number }} :app:assembleRelease 2>&1 | tee build.log
 
       - name: 整理产物
         run: |
@@ -62,3 +64,15 @@ jobs:
           gh release create latest dist/bgcast-tv.apk --target "$GITHUB_SHA" --latest \
             --title "最新版（构建 #${{ github.run_number }}）" \
             --notes "包名固定 com.bgcast.tv、签名固定，下载后直接覆盖安装即可升级，无需卸载。"
+
+      - name: 保存构建日志到 ci-build-log 分支（失败时方便排查，Actions 日志在沙盒里读不到）
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p /tmp/ci-logs && cp build.log /tmp/ci-logs/build.log 2>/dev/null || echo "（没有生成 build.log）" > /tmp/ci-logs/build.log
+          echo "run #${{ github.run_number }} sha ${{ github.sha }} status ${{ job.status }}" > /tmp/ci-logs/STATUS.txt
+          cd /tmp/ci-logs
+          git init -q && git checkout -q -b ci-build-log
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "build log #${{ github.run_number }} ${{ job.status }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-build-log
